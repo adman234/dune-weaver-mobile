@@ -21,6 +21,12 @@ export interface AppReleaseNote {
 
 export const APP_CHANGELOG: AppReleaseNote[] = [
   {
+    version: '1.4.6',
+    notes: [
+      '• Fixed the player’s times when you open the app during a pattern: it shows how long the pattern has really been running, and the time left counts down instead of up',
+    ].join('\n'),
+  },
+  {
     version: '1.4.5',
     notes: [
       '• Fixed the sand preview on some phones, where it showed flat sand with only the ball moving. Sand thumbnails of imported patterns made there are drawn again',

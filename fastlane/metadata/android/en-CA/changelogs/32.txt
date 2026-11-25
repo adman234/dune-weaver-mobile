@@ -1,0 +1,1 @@
+• Fixed the player’s times when you open the app during a pattern: it shows how long the pattern has really been running, and the time left counts down instead of up

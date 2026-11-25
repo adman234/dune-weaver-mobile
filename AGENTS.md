@@ -1085,8 +1085,13 @@ thumbnails from the card's **preview bundle** instead — see the previewSync bu
   it costs nothing. The tab bar never minimizes, so `inline` is the hidden copy anyway. A
   rectangular table's thumbnail sits on a small framed table (`MiniThumb`). Everywhere else `Screen` renders it in flow (`placement="floating"`) as its last child —
   no absolute positioning, no tab-bar-height constant. `useNowPlaying()` derives the display from
-  status + ONE module-level `session` clock (pattern start, last file, pause anchor), updated
-  idempotently at render, so every copy agrees on elapsed time. `NowPlayingSheet` is the expanded
+  status + ONE module-level `session` clock (pattern start, last file, pause anchor, ETA), updated
+  idempotently at render, so every copy agrees on elapsed time. The pattern start comes from the
+  table's `elapsed` (firmware v0.1.15+; the app's first sight of the file only on older firmware
+  or the demo), else a player opened mid-pattern showed 0:00 and a time left that grew. The time
+  left is estimated from the exact `fraction` only when it moves and counted down by the clock in
+  between; re-estimated from the whole percent every render, it climbed while the percent sat
+  still. Hidden while held. `NowPlayingSheet` is the expanded
   player (`fit` Sheet: content height, so a rectangular table's short frame doesn't leave a tall
   empty page; queue as a sub-page, keeps Stop), mounted ONCE in App.tsx; its open state
   is the `usePlayerSheet` store, and the auto-open on a playlist start waits for

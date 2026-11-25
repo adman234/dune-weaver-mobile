@@ -18,6 +18,9 @@ export interface RawStatus {
   running: boolean
   file: string
   progress: number // -1 idle; else 0..100 (older builds may report 0..1)
+  /** Whole seconds since the current file (pattern or clear) started, counting
+   * through a hold; -1 with nothing running. Absent before firmware v0.1.15. */
+  elapsed?: number
   playlist: {
     active: boolean
     index: number
@@ -103,6 +106,9 @@ export interface Status {
    * has executed (the firmware nets out moves still queued). What the Now Playing
    * drawing follows; null when idle. */
   fraction: number | null
+  /** Seconds the current file has been running, by the table's clock; null when
+   * nothing runs or the firmware predates it (the player then times it itself). */
+  elapsed: number | null
   speed: number
   feedOverride: number
   theta: number
@@ -174,6 +180,7 @@ export function translateStatus(raw: RawStatus): Status {
     isClearing: raw.playlist?.clearing ?? false,
     percentage,
     fraction: raw.progress < 0 ? null : Math.min(1, raw.progress <= 1 ? raw.progress : raw.progress / 100),
+    elapsed: raw.elapsed != null && raw.elapsed >= 0 ? raw.elapsed : null,
     speed: raw.feed,
     feedOverride: raw.feed_override,
     theta: raw.theta ?? 0,

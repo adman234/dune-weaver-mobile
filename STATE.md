@@ -2,6 +2,28 @@
 
 Point-in-time notes. Durable rules live in AGENTS.md / CLAUDE.md.
 
+## 2026-11-24: 1.4.6 + firmware v0.2.9 — player times, on every platform
+
+- **Tester report** (Discord): with a pattern running, both player numbers counted up, the
+  time left in negatives, and the time spent was wrong. The player timed the pattern from when
+  the app first saw it (firmware has sent `elapsed` since v0.1.15; the app never read it), and
+  re-estimated the time left from the whole percent every render, so it climbed while the
+  percent sat still. Now the start comes from `elapsed`, and the estimate comes from the exact
+  `fraction` when it moves and counts down in between. Hidden while held.
+- **Checked on an Android emulator against DWMAX**: 1.4.3 opened 112 s in showed 0:06 → 0:31
+  while the table counted 112 → 136, time left -5:00 → -16:29. The fix showed 5:08 at the
+  table's 310 s, time left 58:57 → 57:38 over 34 s (±20 s wobble this early: progress is in
+  0.1% steps), hidden on pause, back on resume.
+- **Firmware v0.2.9** stops `elapsed` while held (`HoldClock`, fed by `set_state`), so the
+  estimate is no longer long after a resume. The app follows `elapsed` exactly while held, so
+  its clock doesn't snap back every 1.5 s there. 1.4.6 works with older firmware too.
+- **Android**: versionCode 32 to production with `changelogs/32.txt` (androidpublisher API).
+- **iOS**: build 31 (cloud, iphoneos27.1), altool, new App Store version 1.4.6 created and submitted through the ASC API: WAITING_FOR_REVIEW,
+  build 31 attached (verified).
+- **Desktop**: v1.4.6 released (notarized dmg + exe); `releases/latest` = v1.4.6. A plain
+  `npm run dist` skips notarization and Windows: use the README's by-hand line (API key env
+  vars, `-- --mac --win`). Its CI still fails on every tag.
+
 ## 2026-11-18: 1.4.5 — flat sand preview fixed, on every platform
 
 - **Customer report** (iPhone 13 Pro, iOS 27.2.1, app 1.4.3): the sand player played, but the

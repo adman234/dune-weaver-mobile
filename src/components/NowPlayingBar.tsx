@@ -45,15 +45,23 @@ export const usePlayerSheet = create<{ expanded: boolean; setExpanded: (v: boole
 // ONE clock for every copy of the player: the iOS accessory mounts two, the
 // fallback one per visited tab, plus the sheet. Per-instance refs would disagree
 // (and reset whenever a copy mounts late).
-//  - file/at: when the current pattern started (the firmware reports only 0..100
-//    progress, no clock) → elapsed + estimated remaining.
+//  - file/at: when the current pattern started (from the table's `elapsed`, or
+//    when we first saw the file on firmware without it) → elapsed + estimated remaining.
 //  - lastFile: last pattern we had a file for, kept on screen while idle/paused.
 //  - pause: anchored between-patterns window { startAt (epoch ms), totalMs }.
-const session: { file: string | null; at: number; lastFile: string | null; pause: { startAt: number; totalMs: number } | null } = {
+//  - eta: the finish time estimated when the progress fraction last moved.
+const session: {
+  file: string | null
+  at: number
+  lastFile: string | null
+  pause: { startAt: number; totalMs: number } | null
+  eta: { file: string; f: number; finishAt: number } | null
+} = {
   file: null,
   at: Date.now(),
   lastFile: null,
   pause: null,
+  eta: null,
 }
 
 interface NowPlaying {
@@ -85,6 +93,16 @@ function useNowPlaying(): NowPlaying | null {
   if (session.file !== currentFile) {
     session.file = currentFile
     session.at = Date.now()
+  }
+  // The table reports how long this file has run (firmware v0.1.15+). Without it
+  // a player opened mid-pattern started from 0:00, so the estimate, elapsed ×
+  // (100 − pct) / pct, grew every second instead of falling. Re-anchor only on
+  // drift > 1.5 s: elapsed is whole seconds, one poll late, and the clock should
+  // tick smoothly between polls. While held, follow it exactly: firmware v0.2.9+
+  // stops it there, and a local clock ticking on would snap back every 1.5 s.
+  if (currentFile && status?.elapsed != null) {
+    const at = Date.now() - status.elapsed * 1000
+    if (status.isPaused || Math.abs(at - session.at) > 1500) session.at = at
   }
 
   // Between-patterns pause progress is anchored to a local start timestamp and
@@ -143,10 +161,25 @@ function useNowPlaying(): NowPlaying | null {
     : status.percentage ?? 0
 
   // Elapsed / estimated remaining. Only meaningful while a pattern is actually
-  // progressing; remaining is a linear extrapolation, hence "~".
+  // progressing; remaining is a linear extrapolation, hence "~". Estimated from
+  // the exact fraction only when it moves, then counted down by the clock: from
+  // the whole percent on every render it climbed for as long as the percent sat
+  // still. None while held (the clock runs, the progress doesn't); the estimate
+  // starts over on resume.
   const hasProgress = pausing || (status.percentage != null && !status.isHoming && !status.isClearing)
   const elapsedMs = pausing ? pauseElapsedMs : Date.now() - session.at
-  const remainingMs = pausing ? pauseRemainMs : hasProgress && pct > 1 && pct < 100 ? (elapsedMs * (100 - pct)) / pct : null
+  const f = status.fraction
+  let remainingMs: number | null = null
+  if (pausing) {
+    remainingMs = pauseRemainMs
+  } else if (hasProgress && !status.isPaused && currentFile && f != null && f > 0.01 && f < 1) {
+    if (session.eta?.file !== currentFile || session.eta.f !== f) {
+      session.eta = { file: currentFile, f, finishAt: Date.now() + (elapsedMs * (1 - f)) / f }
+    }
+    remainingMs = Math.max(0, session.eta.finishAt - Date.now())
+  } else {
+    session.eta = null
+  }
 
   const subtitle =
     status.isHoming ? 'Homing…'
