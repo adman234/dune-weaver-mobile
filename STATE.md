@@ -2,6 +2,31 @@
 
 Point-in-time notes. Durable rules live in AGENTS.md / CLAUDE.md.
 
+## 2026-11-28: 1.4.7 + firmware v0.2.10 + HA v0.3.0 + Touch v0.1.7 — easier on the table
+
+- **Why**: firmware v0.2.8-v0.2.10's heap work (upload gate 409, chunk coalescing, ETag 304s,
+  in-place manifest add) left clients doing work the table now does itself. Every client was
+  checked end to end through a logging pass-through proxy per table (`dwproxy.py`), the app on
+  an Android emulator, Touch in its sim, HA on the live box.
+- **Firmware v0.2.10** = rc2 + an in-place cut of a deleted pattern from `/patterns/index.json`
+  (`PatternManifest::removeAll`; ~0.2 s near the end, ~0.65 s at the front of DWMP's 58 KB).
+  Torture gate on DWMP: CLEAN, 4766 requests, 8 patterns, 0 reboots, 0 alerts, board heap_min
+  9.5 KB, heap_largest floor 6.6 KB. DWMP runs the released image (`$I` = v0.2.10).
+- **App 1.4.7**: manifest add skipped on fw ≥ v0.2.3, remove on ≥ v0.2.10; copy-to-table checks
+  the target's status and revalidates its catalog by ETag; no 409 upload retry; `/sand_log` waits
+  for Idle on pre-v0.2.10; an unreachable DWCX shows the round library.
+- **Android**: versionCode 33 to production with `changelogs/33.txt` (androidpublisher API).
+- **iOS**: build 32 (cloud, iphoneos27.1), altool, App Store version 1.4.7 created by
+  `fastlane deliver --skip_screenshots` and submitted through the ASC API: WAITING_FOR_REVIEW,
+  build 32 attached (verified).
+- **Desktop**: v1.4.7 released by hand (notarized dmg + exe); `releases/latest` = v1.4.7.
+- **HA v0.3.0**: firmware Install from HA (owner's OTA work, with the image picked by the
+  table's `mcu`: every release ships esp32 + esp32s3, and the first cut refused any two-image
+  manifest), ETag revalidation of the pattern list, failed list loads retried 1 → 15 min.
+- **Touch v0.1.7**: playlist delete fixed (it sent a full path as `filename`), playlist counts
+  cached by name, upload refused while the table runs, no `/sand_status` retry, 60 s poll while
+  asleep. The sim's "203 patterns" was its HTTP shim overflowing `rxbuf`.
+
 ## 2026-11-24: 1.4.6 + firmware v0.2.9 — player times, on every platform
 
 - **Tester report** (Discord): with a pattern running, both player numbers counted up, the
