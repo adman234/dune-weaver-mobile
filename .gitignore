@@ -61,3 +61,9 @@ fastlane/screenshots
 # store reviewer passwords (accounts in CLAUDE.md, "Submitting")
 fastlane/metadata/review_information/demo_password.txt
 fastlane/review_accounts.txt
+
+# Local Claude Code state (this folder became its own repo 2026-11-19)
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.claude/*.graphify-bak
+graphify-out/
