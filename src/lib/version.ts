@@ -58,3 +58,9 @@ export function isNewer(candidate: string | null | undefined, current: string | 
   }
   return false
 }
+
+/** True when `fw` parses and is `min` or later. Unknown or unparseable = false,
+ * so a feature gate falls back to the old behavior. */
+export function atLeast(fw: string | null | undefined, min: string): boolean {
+  return !!parseVersion(fw) && !isNewer(min, fw)
+}

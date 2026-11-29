@@ -1,9 +1,11 @@
 // Harvest the table's /sand_log into the app's persistent per-table store
 // (useTableLog) whenever the app can talk to the table: the moment it becomes
 // reachable, and every few minutes while it stays connected. /sand_log is a
-// heap-free static-buffer route on the firmware side, so the periodic read is
-// cheap even mid-pattern; failures (offline, the firmware's low-memory 503
-// shedding) are silent — the next chance retries.
+// static buffer on the firmware side, but before v0.2.10 it went out as many
+// tiny TCP segments, each holding heap until ACKed (DWMP: 14 KB -> 3 KB free in
+// 17 ms), so on that firmware it waits while the table draws (the gap between
+// playlist patterns is Idle, so it still runs). Failures (offline, the
+// firmware's low-memory 503 shedding) are silent — the next chance retries.
 //
 // The firmware stamps lines with `[+N]` (seconds since boot). At collection
 // time we anchor boot to wall clock (Date.now() − status.uptime·1000) and
@@ -13,11 +15,16 @@
 
 import { useEffect } from 'react'
 import { board } from '../api/board'
+import { isBusy } from '../api/status'
 import { useBoards } from '../stores/useBoards'
 import { useStatus } from '../stores/useStatus'
 import { useTableLog, TableLog, TableLogEntry } from '../stores/useTableLog'
+import { atLeast } from './version'
 
 const SYNC_EVERY_MS = 5 * 60_000
+/** First firmware that sends chunked replies as one write per MSS (see the top).
+ * The rc that carries it: parseVersion ranks -rcN below the final tag. */
+const COALESCED_LOG_MIN_FW = 'v0.2.10-rc1'
 /** Floor between collections even across reconnect flaps. */
 const MIN_GAP_MS = 15_000
 
@@ -138,6 +145,8 @@ export function useTableLogSync() {
     return useStatus.subscribe((s, prev) => {
       const base = s.base
       if (!base || !s.status?.connected) return
+      // Not stamped below, so it runs at the first Idle poll instead.
+      if (isBusy(s.status) && !atLeast(s.status.fw, COALESCED_LOG_MIN_FW)) return
       const cameOnline = prev.status?.connected !== true || prev.base !== base
       const last = lastByBase[base] ?? 0
       const age = Date.now() - last

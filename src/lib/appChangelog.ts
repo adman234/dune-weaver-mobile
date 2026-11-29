@@ -21,6 +21,15 @@ export interface AppReleaseNote {
 
 export const APP_CHANGELOG: AppReleaseNote[] = [
   {
+    version: '1.4.7',
+    notes: [
+      '• Easier on the table: sending a pattern no longer reads and rewrites the table’s whole pattern list (firmware v0.2.3 and later), and neither does deleting one (firmware v0.2.10)',
+      '• Copying a playlist to a table that’s drawing now tells you to stop it first, instead of failing partway',
+      '• A table on older firmware no longer has its log collected while it draws; the app waits until it’s idle',
+      '• A rectangular table that can’t be reached no longer keeps the whole app on its G-code patterns: the round library shows until it answers',
+    ].join('\n'),
+  },
+  {
     version: '1.4.6',
     notes: [
       '• Fixed the player’s times when you open the app during a pattern: it shows how long the pattern has really been running, and the time left counts down instead of up',

@@ -40,7 +40,8 @@ The official `dune-weaver` repo (sibling `../dune-weaver`) has a Python/FastAPI 
   On upload failure, `uploadTextFile` retries once after best-effort `action=createdir` of the
   parent folders — user SD cards prepared on a computer often lack `/playlists`, and firmware
   ≤ v0.1.3 doesn't create parents on upload (newer does). `createdir` on an existing dir answers
-  HTTP 500; ignored. The upload abort timeout scales with payload size (30 s + ~25 KB/s floor) —
+  HTTP 500; ignored. Never on a 409: firmware ≥ v0.2.8 refuses every upload while the table runs
+  (Job active or Cycle/Hold/Homing/Jog), and the resend gets an RST. The upload abort timeout scales with payload size (30 s + ~25 KB/s floor) —
   the board drains uploads slowly, and a flat timeout cancelled multi-MB full-res patterns
   mid-transfer (surfaces as firmware "upload cancelled" / app "Fetch request has been canceled").
   Pattern pushes suspend the 1 s status poller for the transfer (`useStatus.suspend()/resume()` —
@@ -167,13 +168,14 @@ The firmware plays plain G-code (`.gcode`/`.gc`/`.nc`, e.g. Sandify output) thro
 playlist / clear commands; `.thr` plays only on round tables. On such a table `/sand_status` carries
 `kinematics` and **`x`/`y` in machine mm instead of `theta`/`rho`**, and `feed` is 0.
 - `translateStatus` sets `Status.cartesian` (= the status has `x`) plus `x`/`y`; `theta`/`rho` read 0.
-  `useIsRect()` (`components/RectTable.tsx`) is the UI's switch: live status, else "has a saved size".
+  `useIsRect()` (`components/RectTable.tsx`) is the UI's switch: the live status only, while the table answers.
+  Offline, or before its first reply, the app shows a round table (owner's call, 2026-11-28: an
+  unreachable DWCX kept every screen on its G-code); a reachable one flips over at its first poll.
 - **Size** = the board's `$/axes/x|y/max_travel_mm` (`board.travel`, a `/command` `$/` read that
   answers in the body and 503s while moving). `useStatus` reads it once per app session per table, and AGAIN after the table restarts (uptime
   going backwards: a new config only lands on a restart — one booted on FluidNC's defaults reported
   1000 × 1000 and the frames stayed square after it came back),
-  while idle (60 s retry) and saves it on the board (`Board.travel`), so it draws right offline or
-  mid-pattern. Not typed in: it's the envelope the firmware's soft limits and goto clamp use.
+  while idle (60 s retry) and saves it on the board (`Board.travel`), so it draws right mid-pattern. Not typed in: it's the envelope the firmware's soft limits and goto clamp use.
 - Drawing (`RectTable.tsx`): G-code's y points UP (machine 0,0 = bottom-left), like Sandify's
   preview. `TableRect` is Control's hero. Every list frames a rectangular table's patterns in
   `useThumbFrame()` (the table's own proportions, not a disc). Inside it, `PatternThumb` shows the
@@ -460,6 +462,10 @@ thumbnails from the card's **preview bundle** instead — see the previewSync bu
   `strict` so a failure is retried/logged: per file it was a GET + a ~20 KB rewrite, ~2 s a pattern on a DW Gold) (the firmware serves it VERBATIM from `/sand_patterns`
   when present, so a push without a catalog update vanishes after the next cold start). It only ever
   MODIFIES an existing manifest — creating one on a card without it would hide every other pattern.
+  On firmware ≥ v0.2.3 (`SELF_LISTING_MIN_FW`) an ADD is skipped: the firmware lists each uploaded
+  pattern itself, in place; the rewrite was a full catalog read + re-upload per push. On firmware
+  ≥ v0.2.10 (`SELF_UNLISTING_MIN_FW`) a DELETE is skipped too: the firmware cuts the entry out
+  in place.
 - **Preview bundle sync** (`src/lib/previewSync.ts` — `syncPreviewBundle`, **MANUAL only**: Settings →
   "Sync previews from table". The owner does NOT want the app reading the card's bundle on its own —
   there is deliberately no auto-trigger (the old `usePreviewSync` App.tsx hook was removed; don't
@@ -839,8 +845,9 @@ thumbnails from the card's **preview bundle** instead — see the previewSync bu
   `/sand_status` — `useStatus` logs connect/disconnect transitions instead, so an offline table
   doesn't flood it), plus uncaught JS errors via `ErrorUtils` (hooked in `initAppLog`, called from
   App.tsx). "View logs" opens a table-first sheet: the Table tab shows the COLLECTED table-log
-  history — `useTableLogSync` (App.tsx) harvests `/sand_log` (a heap-free static-buffer route on
-  the board) into `useTableLog` (persisted per saved-board id, ~2000 lines) on every
+  history — `useTableLogSync` (App.tsx) harvests `/sand_log` (a static-buffer route on
+  the board; before v0.2.10 it left as many tiny TCP segments that cratered the heap, so on that
+  firmware the automatic read waits while the table draws) into `useTableLog` (persisted per saved-board id, ~2000 lines) on every
   unreachable→reachable transition and every 5 min while connected, merging by the `[+uptime]`
   line prefixes (uptime going backwards = reboot → "— table restarted —" marker). Each collected
   line is stored as `{ts, text}`: the raw `[+uptime]` text plus an epoch-ms timestamp resolved at
@@ -968,7 +975,9 @@ thumbnails from the card's **preview bundle** instead — see the previewSync bu
   sends the playlist to another saved table via `copyPlaylistTo`, resolving every item against the TARGET's /sand_patterns catalog:
   same key keeps its path, a file the target keeps in a different folder is re-pointed by file
   name (case-insensitive, target's casing wins), and files the target lacks are DROPPED with a
-  "skipped N" toast — no pattern push; an all-missing copy refuses instead of writing an empty list),
+  "skipped N" toast — no pattern push; an all-missing copy refuses instead of writing an empty list.
+  It reads the target's `/sand_status` first and refuses while it's busy (v0.2.8+ answers 409 to an
+  upload mid-job), and revalidates the target's catalog with its cached ETag),
   `Control` — a hero of the table FROM ABOVE (`TableDisc`, in `RectTable.tsx` beside `TableRect`: the sand disc with the ball at the live
   θ/ρ, mapped like the pattern previews: θ = 0 points right; patina while moving, ember in Alarm) with
   the state word, a plain-words subline (pattern + %, "Ball at center", "Between patterns"…), θ in

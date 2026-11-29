@@ -1,7 +1,8 @@
 import { board } from '../api/board'
+import { isBusy, translateStatus } from '../api/status'
 import { patternKey, useLibrary } from '../stores/useLibrary'
 import { usePreviews } from '../stores/usePreviews'
-import { assertSdIdle } from './sd'
+import { SdBusyError, assertSdIdle } from './sd'
 
 const DIR = '/playlists/'
 
@@ -99,12 +100,17 @@ export interface PlaylistCopyResult {
  * Matching is case-insensitive (FAT card), writing the target's own casing.
  * Refuses to write an empty playlist when nothing matches.
  *
- * Unlike savePlaylist this doesn't assert the active table is idle — the
- * target isn't the table we poll, and reads + this tiny write are served by
- * the firmware during playback.
+ * The target isn't the table we poll, so its status is read here: firmware
+ * v0.2.8+ refuses an upload while a table runs (older builds stalled the ball
+ * for it). Its catalog is revalidated against the cached ETag: an unchanged
+ * one is a tiny 304 instead of the whole manifest.
  */
 export async function copyPlaylistTo(targetBase: string, name: string, items: string[]): Promise<PlaylistCopyResult> {
-  const targetList = await board.patterns(targetBase)
+  // 12 s like the poller: a drawing table, the case this is for, can take that long to answer.
+  if (isBusy(translateStatus(await board.status(targetBase, 12000)))) throw new SdBusyError()
+  const cached = useLibrary.getState().tableCache[targetBase]
+  const res = cached?.patterns && cached.patternsEtag ? await board.patternsConditional(targetBase, cached.patternsEtag) : null
+  const targetList = res?.notModified ? cached!.patterns! : res ? res.list : await board.patterns(targetBase)
   const byKey = new Map<string, string>() // lowercased full key -> target key
   const byFile = new Map<string, string>() // lowercased bare filename -> target key
   for (const entry of targetList) {

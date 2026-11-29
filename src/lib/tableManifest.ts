@@ -1,5 +1,14 @@
 import { board } from '../api/board'
 import { patternKey } from '../stores/useLibrary'
+import { useStatus } from '../stores/useStatus'
+import { atLeast } from './version'
+
+/** Firmware that adds each uploaded pattern to /patterns/index.json itself
+ * (in place, PatternManifest), so an `add` needs no rewrite from the app. */
+export const SELF_LISTING_MIN_FW = 'v0.2.3'
+/** Firmware that also cuts a deleted pattern out of it (in place), so a
+ * `remove` needs no rewrite either. v0.2.10-rc1/rc2 rank below it and don't. */
+export const SELF_UNLISTING_MIN_FW = 'v0.2.10'
 
 /**
  * Keep the on-card pattern catalog (/patterns/index.json) in step with app
@@ -47,12 +56,19 @@ export function applyManifestChange(
  * can always reconcile drift later. `strict` throws a failed read (other than
  * the card having no manifest) or write instead, so a caller can retry: a hub
  * sync's one write carries every file it sent.
+ *
+ * An `add` is skipped on firmware >= SELF_LISTING_MIN_FW and a `remove` on
+ * firmware >= SELF_UNLISTING_MIN_FW: the table already did it, and the rewrite
+ * cost a full catalog read plus a re-upload (~58 KB each way on a full card).
  */
 export async function updateTableManifest(
   base: string,
   change: { add?: string | string[]; remove?: string },
   { strict = false } = {}
 ): Promise<void> {
+  const polled = useStatus.getState()
+  const selfMin = change.add ? SELF_LISTING_MIN_FW : SELF_UNLISTING_MIN_FW
+  if (polled.base === base && atLeast(polled.status?.fw, selfMin)) return
   let text: string
   try {
     text = await board.patternManifest(base)

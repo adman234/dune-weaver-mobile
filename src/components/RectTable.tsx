@@ -21,11 +21,11 @@ export function useTravel(): Size | null {
   return useBoards((s) => s.getActive()?.travel ?? null)
 }
 
-/** Is the active table rectangular? The live status says; offline, a saved size does. */
+/** Is the active table rectangular? Only while it answers and reports x/y: offline, or before
+ * its first reply, the app shows a round table (owner's call, 2026-11-28: an unreachable DWCX
+ * kept the whole app on its G-code). The saved size still draws the frames once it answers. */
 export function useIsRect(): boolean {
-  const live = useStatus((s) => s.status?.cartesian)
-  const travel = useTravel()
-  return live ?? !!travel
+  return useStatus((s) => s.status?.connected === true && s.status.cartesian)
 }
 
 interface Fit { ox: number; oy: number; s: number; w: number; h: number; H: number }

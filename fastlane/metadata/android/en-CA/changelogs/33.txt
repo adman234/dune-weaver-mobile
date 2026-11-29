@@ -1,0 +1,4 @@
+• Easier on the table: sending or deleting a pattern no longer rewrites the table’s whole pattern list (firmware v0.2.3+ for sending, v0.2.10 for deleting)
+• Copying a playlist to a table that’s drawing tells you to stop it first
+• On older firmware, the table’s log is collected only while it’s idle
+• An unreachable rectangular table shows the round library until it answers

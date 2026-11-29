@@ -524,10 +524,12 @@ async function uploadTextFile(
     await sleep(600 * 2 ** i + Math.floor(Math.random() * 300))
     r = await attempt()
   }
-  if (!r.ok && r.status !== 401 && r.status !== 503 && r.status !== 507) {
+  if (!r.ok && r.status !== 401 && r.status !== 409 && r.status !== 503 && r.status !== 507) {
     // Most likely a missing target folder (a fresh or computer-wiped SD card
     // has no /playlists or /patterns, and the firmware's fopen doesn't create
-    // parents) — create the folders and retry once.
+    // parents) — create the folders and retry once. Not on 409: v0.2.8+
+    // refuses every upload while the table runs, and a resend there gets an
+    // RST that reads as "didn't respond" instead of "busy".
     await ensureSdDirs(base, sdPath)
     r = await attempt()
   }
