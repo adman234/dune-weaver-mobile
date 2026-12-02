@@ -8,6 +8,7 @@ import { useTheme } from '../../stores/useTheme'
 import { toast } from '../../stores/useToast'
 import { Card } from '../../components/ui'
 import { AlignOrientation } from '../../components/AlignOrientation'
+import { MotorDirection } from '../../components/MotorDirection'
 import { SettingsPage, useActiveBase } from './SettingsPage'
 import { radius, spacing, font } from '../../theme'
 
@@ -22,6 +23,7 @@ export function HomingSettings(): React.JSX.Element {
   return (
     <SettingsPage title="Homing" table gated>
       {base ? <HomingCard base={base} /> : null}
+      {base ? <MotorDirection base={base} /> : null}
     </SettingsPage>
   )
 }

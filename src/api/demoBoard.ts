@@ -53,6 +53,8 @@ interface DemoState {
   settings: Record<string, string>
   /** Virtual $Hostname — renaming the demo table reports back like a real one. */
   hostname: string
+  /** Virtual direction_pin polarity ($Config/FlipAxis). */
+  axes: { x: 'low' | 'normal'; y: 'low' | 'normal' }
 }
 
 function defaultSettings(): Record<string, string> {
@@ -109,6 +111,7 @@ const S: DemoState = {
   playlist: { active: false, name: '', index: 0, files: [] },
   settings: defaultSettings(),
   hostname: 'duneweaver-demo',
+  axes: { x: 'normal', y: 'normal' },
 }
 
 const wait = (ms = 120) => new Promise<void>((r) => setTimeout(r, ms))
@@ -266,6 +269,12 @@ export const demoBoard = {
   moveToCenter: ok,
   moveToPerimeter: ok,
   rotateTo: ok,
+  axisPolarity: async () => { await wait(60); return { ...S.axes } },
+  flipAxis: async (_b: string, axis: 'x' | 'y') => {
+    await wait(80)
+    S.axes[axis] = S.axes[axis] === 'low' ? 'normal' : 'low'
+    return { ...S.axes }
+  },
 
   // ---- Playlists ----
   runPlaylist: async (_base: string, name: string) => {

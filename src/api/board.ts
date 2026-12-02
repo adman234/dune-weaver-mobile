@@ -721,6 +721,23 @@ const realBoard = {
    * align-orientation nudges. 409 while a previous jog is still finishing. */
   rotateTo: (base: string, thetaRad: number) => hit(base, `/sand_goto?theta=${thetaRad.toFixed(4)}&rho=1`),
 
+  // ---- Motor direction ($Config/FlipAxis) ----
+  /** The motors' direction_pin polarity, or null on firmware without
+   * $Config/FlipAxis (it answers HTTP 500). Network errors still throw. */
+  axisPolarity: async (base: string): Promise<AxisPolarity | null> => {
+    try {
+      return parseAxisPolarity(await commandText(base, '$Config/FlipAxis'))
+    } catch (e) {
+      if (/HTTP 500/.test((e as Error)?.message ?? '')) return null
+      throw e
+    }
+  },
+  /** Reverse one motor's direction: toggles ":low" on its direction_pin in
+   * config.yaml (the firmware keeps the old file as /config-backup.yaml).
+   * Idle/Alarm only. Takes effect after reboot(). */
+  flipAxis: async (base: string, axis: 'x' | 'y'): Promise<AxisPolarity | null> =>
+    parseAxisPolarity(await commandText(base, `$Config/FlipAxis=${axis}`, 15000)),
+
   // ---- Playlists ----
   runPlaylist: (base: string, name: string) =>
     command(base, `$Playlist/Run=${name.replace(/\.txt$/i, '')}`),
@@ -963,6 +980,47 @@ function release(base: string): void {
 }
 
 /** A config value (`$/…`): the firmware answers in the body ("$/name=Dune Weaver Pro ThetaRho"), but 503 while moving. */
+/**
+ * Run a $ command and return its reply text, for commands that report
+ * something (e.g. $Config/FlipAxis). The firmware answers a refused or unknown
+ * command with HTTP 500 and an "Error: …" body. Not getText: its per-segment
+ * path encoding would mangle the query.
+ */
+async function commandText(base: string, plain: string, timeoutMs = 8000): Promise<string> {
+  const path = `/command?plain=${encodeURIComponent(plain)}`
+  const { signal, cancel } = withTimeout(timeoutMs)
+  try {
+    const res = await fetch(`${base}${path}`, { signal, headers: keyHeaders(base) })
+    const text = await res.text().catch(() => '')
+    if (!res.ok) throw new Error(httpErrorMessage(res.status, text))
+    return text
+  } catch (e) {
+    logHttpFail(path, e)
+    throw e
+  } finally {
+    cancel()
+  }
+}
+
+/** Polarity of each motor's direction_pin in config.yaml, as $Config/FlipAxis
+ * reports it ("x=low y=normal"; on a round table x = θ, y = ρ). `low` only
+ * means the pin is inverted, not that the motor is wrong. */
+export interface AxisPolarity {
+  x: 'low' | 'normal'
+  y: 'low' | 'normal'
+}
+
+/** Parse $Config/FlipAxis's report. Null when either axis is missing. */
+export function parseAxisPolarity(text: string): AxisPolarity | null {
+  const read = (axis: 'x' | 'y') => {
+    const m = new RegExp(`\\b${axis}=(low|normal)\\b`).exec(text)
+    return m ? (m[1] as 'low' | 'normal') : null
+  }
+  const x = read('x')
+  const y = read('y')
+  return x && y ? { x, y } : null
+}
+
 async function readConfig(base: string, path: string): Promise<string> {
   // Not getText: its per-segment path encoding would mangle the query.
   const { signal, cancel } = withTimeout(5000)

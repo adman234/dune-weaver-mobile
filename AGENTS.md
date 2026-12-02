@@ -32,7 +32,9 @@ The official `dune-weaver` repo (sibling `../dune-weaver`) has a Python/FastAPI 
   `$Sands/Enabled|Slots=` (quiet hours), `$Hostname=` (rename, fw ≥ v0.1.18 — see the rename
   bullet), `$X` (unlock from Alarm; the app's Unlock first sends the Ctrl-X reset via
   `GET /restart_reload`, because a soft/hard-limit alarm is FluidNC's Critical state, which `$X`
-  answers Ok and leaves alone; the route redirects to a 503 page, so its status is ignored), `$Bye` (reboot). Built with
+  answers Ok and leaves alone; the route redirects to a 503 page, so its status is ignored), `$Bye` (reboot),
+  `$Config/FlipAxis[=x|y]` (motor direction, see `MotorDirection`; it REPORTS, so it's read through
+  `commandText`, which returns the body and throws on the 500 a refused or unknown command gets). Built with
   `encodeURIComponent` on the whole `plain` value (the firmware `arg("plain")` URL-decodes it).
   EnumSetting values are case-insensitive (`strcasecmp`); booleans are `ON`/`OFF`.
 - Files: `POST /upload?dontlist=yes` multipart (`dontlist`: no directory listing in the reply) (file part's **filename = full SD path**, e.g. `/patterns/x.thr`;
@@ -1167,7 +1169,16 @@ thumbnails from the card's **preview bundle** instead — see the previewSync bu
   arm's direction at home time BECOMES theta=0 — so the sheet nudges the ball around the edge
   via absolute `/sand_goto?theta=` jogs (`board.rotateTo`, seeded from live status.theta, 409-retry
   while the previous jog finishes) until it points "East" (viewer's right), then homes to lock it in.
-  Mirrors dw's Pattern Orientation Alignment dialog).
+  Mirrors dw's Pattern Orientation Alignment dialog), `MotorDirection` (Settings › Homing, under
+  the homing card, both homing modes: tests each motor with a jog — Turn left/right ±45° via
+  `board.rotateTo`, Center/Edge via `moveToCenter`/`moveToPerimeter` — and flips one that runs
+  backwards with `$Config/FlipAxis=x|y`, which toggles `:low` on that motor's `direction_pin` in
+  config.yaml ON THE BOARD (x = θ, y = ρ; the old file kept as `/config-backup.yaml`), then
+  `board.reboot`s so it loads and homes. "Right" is clockwise seen from above, the previews' +θ
+  (the same frame AlignOrientation's rotate-right nudge uses). Feature-detected: shown only when
+  the bare `$Config/FlipAxis` report parses (`board.axisPolarity`; older firmware 500s → null), so
+  no version gate. Jogs are idle-gated like AlignOrientation's; a flip needs Idle or Alarm and
+  nothing running or queued, behind an Alert. The demo table keeps a virtual polarity).
 - `src/lib/` — `thrGeometry.mjs`, `patternGeometry.ts`, `patternSource`/`pushPattern`/`importPattern`/`playlists`,
   `layout.ts` (`thumbGrid`, `useScreenWidth`, `useSplit`, `SCROLL_BOTTOM_PAD`, `NATIVE_ACCESSORY`).
 - `metro.config.js` adds `thr` to `assetExts`. `app.json` has `assetBundlePatterns` for `assets/thr` + `assets/previews`.
